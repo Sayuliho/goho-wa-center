@@ -925,6 +925,20 @@ function _resetOcrDrag() {
   modal.dataset.dy = '0';
 }
 
+// Paspor Indonesia: urutan nama ditentukan dari MRZ (given dulu, baru surname).
+// Hanya dipakai kalau kata-katanya sama dengan hasil OCR, jadi yang berubah cuma urutan.
+function namaDariMrzIdn(mrzLine1) {
+  const m = String(mrzLine1 || '').toUpperCase().replace(/\s/g, '').match(/^P[A-Z<](?:IDN|IDO)(.+)$/);
+  if (!m) return '';
+  const [surname, given = ''] = m[1].split('<<');
+  return (given + ' ' + surname).replace(/</g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function kataSama(a, b) {
+  const urut = s => s.toUpperCase().split(/\s+/).filter(Boolean).sort().join(' ');
+  return urut(a) === urut(b);
+}
+
 // ===== FIX: Mapping field nama worker → form input =====
 function tampilkanHasilOcr(data) {
   // Worker mengembalikan: passport_number, surname, given_names, nationality,
@@ -934,9 +948,13 @@ function tampilkanHasilOcr(data) {
   // Nama lengkap: gabung given_names + surname (atau fallback ke nama_lengkap kalau ada)
   const givenNames = (data.given_names || '').trim();
   const surname    = (data.surname    || '').trim();
-  const namaLengkap = data.nama_lengkap
+  const namaOcr = data.nama_lengkap
     || (givenNames && surname ? givenNames + ' ' + surname : givenNames || surname)
     || '';
+
+  const namaMrz = namaDariMrzIdn(data.mrz_line1);
+  const namaBeda = namaMrz && !kataSama(namaMrz, namaOcr);
+  const namaLengkap = namaMrz && !namaBeda ? namaMrz : namaOcr;
 
   document.getElementById('ocr-nama').value        = namaLengkap;
   document.getElementById('ocr-no-paspor').value   = data.passport_number || data.no_paspor    || '';
@@ -946,9 +964,11 @@ function tampilkanHasilOcr(data) {
   document.getElementById('ocr-gender').value      = data.sex             || data.jenis_kelamin || '';
 
   // Sub info
-  const sub = data.mrz_line1
-    ? 'MRZ terdeteksi ✓ — periksa sebelum menyimpan'
-    : (data.catatan || 'Verifikasi data sebelum menyimpan');
+  const sub = namaBeda
+    ? '⚠️ Nama di MRZ beda: ' + namaMrz + ' — cek foto paspor'
+    : data.mrz_line1
+      ? 'MRZ terdeteksi ✓ — periksa sebelum menyimpan'
+      : (data.catatan || 'Verifikasi data sebelum menyimpan');
   document.getElementById('ocr-modal-sub').textContent = sub;
 
   // Reset posisi drag sebelum tampil
