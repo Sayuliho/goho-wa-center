@@ -1055,50 +1055,15 @@ function markDocOcrPending(docId, namaFile) {
 // Lihat instruksi lengkap di PATCH_renderDocList.txt
 
 // ---- Trigger OCR dari badge ----
-async function runDocOcr(docId, fileId, namaFile) {
-  if (!confirm('Scan OCR paspor "' + namaFile + '"?\nData akan otomatis masuk ke PASSENGER_LIST.\nPastikan foto sudah jelas sebelum scan.')) return;
-  showToast('⏳ Sedang scan OCR...');
-  // Retry helper untuk handle GAS cold start
-  async function apiPostWithRetry(body, maxRetry = 4) {
-    for (let i = 0; i <= maxRetry; i++) {
-      try {
-        const res = await apiPost(body);
-        if (res && typeof res === 'object') return res;
-      } catch(e) {
-        if (i < maxRetry) { await new Promise(r => setTimeout(r, 4000)); continue; }
-        throw e;
-      }
-    }
-  }
-  try {
-    const { base64, fileType } = await getBase64FromFileId(fileId);
-    const res = await apiPostWithRetry({
-      action: 'ocrPaspor',
-      docId,
-      fileId,
-      namaFile,
-      base64Image: base64,
-      mediaType: fileType,
-      noWa: currentDocNoWa || (currentRoom ? currentRoom.noWa : ''),
-      staffName: currentStaff ? currentStaff.nama : ''
-    });
-    if (res.ok) {
-      showToast('✅ OCR selesai! Data masuk ke Penumpang.');
-      // Set ocrStatus done di D1
-      try { await apiPost({ action: 'setDocOcrStatus', fileId, status: 'done' }); } catch(_) {}
-      // Update local cache langsung supaya badge berubah instan
-      const cachedDoc = allDocsCache.find(d => d.fileId === fileId);
-      if (cachedDoc) cachedDoc.ocrStatus = 'done';
-      if (docPanelOpen) renderDocList(currentDocTab === 'semua' ? allDocsCache : allDocsCache.filter(d => d.kategori === currentDocTab));
-      // Reload dari server setelah delay
-      await new Promise(r => setTimeout(r, 1000));
-      if (docPanelOpen && currentRoom) loadDocPanel(currentRoom.noWa);
-    } else {
-      showToast('❌ OCR gagal: ' + (res.msg || 'Error'));
-    }
-  } catch(e) {
-    showToast('Error OCR: ' + e.toString());
-  }
+// Buka viewer supaya staff scan, periksa, lalu simpan ke PASSENGER_LIST.
+// Status "done" diset otomatis setelah data benar-benar tersimpan.
+function runDocOcr(docId, fileId, namaFile) {
+  // Badge ada di panel dokumen chat dan di modal kontak — ambil customer yang sesuai
+  const dariPanel = allDocsCache.some(d => d.fileId === fileId);
+  const noWa = dariPanel ? currentDocNoWa : currentContactNoWa;
+  const nama = currentRoom && currentRoom.noWa === noWa ? currentRoom.nama : currentContactNama;
+  const params = new URLSearchParams({ fileId, docName: namaFile, nama, noWa, docId });
+  window.open('/viewer.html?' + params.toString(), 'goho_passport_viewer', 'width=1200,height=800,resizable=yes');
 }
 
 
