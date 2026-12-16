@@ -939,6 +939,33 @@ function kataSama(a, b) {
   return urut(a) === urut(b);
 }
 
+// Tanggal & nomor paspor dihitung dari MRZ baris 2 + check digit ICAO,
+// bukan dipercaya mentah-mentah dari hasil OCR.
+function mrzCheck(s) {
+  const w = [7, 3, 1];
+  return s.split('').reduce((t, c, i) => {
+    const v = c === '<' ? 0 : /\d/.test(c) ? +c : c.charCodeAt(0) - 55;
+    return t + v * w[i % 3];
+  }, 0) % 10;
+}
+
+function bacaMrz2(mrzLine2) {
+  const l = String(mrzLine2 || '').toUpperCase().replace(/\s/g, '').replace(/«/g, '<<');
+  if (l.length < 28) return null;
+  const no = l.slice(0, 9), dob = l.slice(13, 19), exp = l.slice(21, 27);
+  if (!/^\d{6}$/.test(dob) || !/^\d{6}$/.test(exp)) return null;
+  if (String(mrzCheck(no)) !== l[9] || String(mrzCheck(dob)) !== l[19] || String(mrzCheck(exp)) !== l[27]) return null;
+
+  const nowYY = new Date().getFullYear() % 100;
+  const fmt = (x, abad) => x.slice(4, 6) + '/' + x.slice(2, 4) + '/' + abad + x.slice(0, 2);
+  return {
+    noPaspor: no.replace(/</g, ''),
+    tglLahir: fmt(dob, +dob.slice(0, 2) > nowYY ? '19' : '20'),
+    expired:  fmt(exp, '20'),
+    gender:   l[20] === 'M' ? 'Laki-laki' : l[20] === 'F' ? 'Perempuan' : ''
+  };
+}
+
 // ===== FIX: Mapping field nama worker → form input =====
 function tampilkanHasilOcr(data) {
   // Worker mengembalikan: passport_number, surname, given_names, nationality,
@@ -956,20 +983,22 @@ function tampilkanHasilOcr(data) {
   const namaBeda = namaMrz && !kataSama(namaMrz, namaOcr);
   const namaLengkap = namaMrz && !namaBeda ? namaMrz : namaOcr;
 
+  const mrz = bacaMrz2(data.mrz_line2);
+
   document.getElementById('ocr-nama').value        = namaLengkap;
-  document.getElementById('ocr-no-paspor').value   = data.passport_number || data.no_paspor    || '';
-  document.getElementById('ocr-tgl-lahir').value   = data.date_of_birth   || data.tgl_lahir    || '';
-  document.getElementById('ocr-expired').value     = data.date_of_expiry  || data.tgl_expired  || '';
-  document.getElementById('ocr-nationality').value = data.nationality                           || '';
-  document.getElementById('ocr-gender').value      = data.sex             || data.jenis_kelamin || '';
+  document.getElementById('ocr-no-paspor').value   = mrz ? mrz.noPaspor : (data.passport_number || data.no_paspor || '');
+  // MRZ tidak lolos cek → tanggal dikosongkan, staff isi manual dari foto
+  document.getElementById('ocr-tgl-lahir').value   = mrz ? mrz.tglLahir : '';
+  document.getElementById('ocr-expired').value     = mrz ? mrz.expired  : '';
+  document.getElementById('ocr-nationality').value = data.nationality || '';
+  document.getElementById('ocr-gender').value      = (mrz && mrz.gender) || data.sex || data.jenis_kelamin || '';
 
   // Sub info
-  const sub = namaBeda
-    ? '⚠️ Nama di MRZ beda: ' + namaMrz + ' — cek foto paspor'
-    : data.mrz_line1
-      ? 'MRZ terdeteksi ✓ — periksa sebelum menyimpan'
-      : (data.catatan || 'Verifikasi data sebelum menyimpan');
-  document.getElementById('ocr-modal-sub').textContent = sub;
+  const pesan = [];
+  if (namaBeda) pesan.push('⚠️ Nama di MRZ beda: ' + namaMrz + ' — cek foto paspor');
+  if (!mrz) pesan.push('⚠️ MRZ gagal diverifikasi — isi tanggal manual dari foto');
+  document.getElementById('ocr-modal-sub').textContent =
+    pesan.join(' · ') || 'MRZ terverifikasi ✓ — periksa sebelum menyimpan';
 
   // Reset posisi drag sebelum tampil
   _resetOcrDrag();
