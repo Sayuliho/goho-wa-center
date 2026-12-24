@@ -2133,6 +2133,39 @@ function openAlliModal() {
   modal.style.display = 'flex';
 }
 
+// Daftar nama penumpang per PNR (dari DATA_PENUMPANG). Klik nama = cari data paspornya.
+function tampilkanNamaPenumpang(box, daftar, searchId, fungsiCari) {
+  var lama = box.querySelector('.pnr-penumpang');
+  if (lama) lama.remove();
+  if (!daftar || !daftar.length) return;
+
+  var wadah = document.createElement('div');
+  wadah.className = 'pnr-penumpang';
+  wadah.style.cssText = 'margin-top:8px;border-top:1px dashed #86efac;padding-top:6px;';
+  var judul = document.createElement('div');
+  judul.style.fontWeight = '600';
+  judul.textContent = 'Penumpang (' + daftar.length + ') — klik nama untuk cari paspornya:';
+  wadah.appendChild(judul);
+
+  daftar.forEach(function(nama, i) {
+    var tombol = document.createElement('button');
+    tombol.type = 'button';
+    tombol.textContent = (i + 1) + '. ' + nama;
+    tombol.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:none;padding:3px 0;cursor:pointer;font:inherit;color:#1a4d8f;';
+    tombol.onclick = function() {
+      // Nama satu kata sering tertulis dobel di tiket (mis. BUDIMAN BUDIMAN)
+      var kata = nama.split(/\s+/);
+      var cari = (kata.length === 2 && kata[0] === kata[1]) ? kata[0] : nama;
+      var input = document.getElementById(searchId);
+      input.value = cari;
+      input.focus();
+      fungsiCari(cari);
+    };
+    wadah.appendChild(tombol);
+  });
+  box.appendChild(wadah);
+}
+
 async function cariPnrAlli() {
   const pnr      = document.getElementById('alli-pnr').value.trim().toUpperCase();
   const notfound = document.getElementById('alli-pnr-notfound');
@@ -2165,6 +2198,7 @@ async function cariPnrAlli() {
     if (currentRoom && currentRoom.noWa) {
       document.getElementById('alli-kontak') && (document.getElementById('alli-kontak').value = currentRoom.noWa);
     }
+    tampilkanNamaPenumpang(result, res.penumpang, 'alli-search-pax', searchPaxAlli);
     result.style.display = 'block';
   } catch(e) { notfound.style.display = 'block'; }
 }
@@ -2769,6 +2803,7 @@ async function cariPnrMdac() {
     document.getElementById('mdac-result-flight').textContent   = b.kodeFlight || '-';
     document.getElementById('mdac-result-rute').textContent     = b.rute || '-';
     document.getElementById('mdac-result-tgl').textContent      = b.tglTerbang || '-';
+    tampilkanNamaPenumpang(resultBox, res.penumpang, 'mdac-search-pax', searchPaxMdac);
     resultBox.classList.add('show');
     
     // Auto-fill kontak dari noWa customer di chat aktif (kalau belum diisi)
