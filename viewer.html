@@ -964,11 +964,13 @@ function mrzCheck(s) {
 }
 
 function bacaMrz2(mrzLine2) {
-  const l = String(mrzLine2 || '').toUpperCase().replace(/\s/g, '').replace(/«/g, '<<');
-  if (l.length < 28) return null;
-  const no = l.slice(0, 9), dob = l.slice(13, 19), exp = l.slice(21, 27);
-  if (!/^\d{6}$/.test(dob) || !/^\d{6}$/.test(exp)) return null;
-  if (String(mrzCheck(no)) !== l[9] || String(mrzCheck(dob)) !== l[19] || String(mrzCheck(exp)) !== l[27]) return null;
+  const l = String(mrzLine2 || '').toUpperCase().replace(/«/g, '<<').replace(/\s/g, '');
+  // Dicari berdasarkan pola, bukan posisi: OCR sering kurang/lebih menyalin "<"
+  const m = l.match(/^([A-Z0-9]{5,9})<*([0-9O])[A-Z0-9<]{3}<*([0-9O]{6})<*([0-9O])<*([MF<])<*([0-9O]{6})<*([0-9O])/);
+  if (!m) return null;
+  const angka = x => x.replace(/O/g, '0');
+  const no = m[1].padEnd(9, '<'), dob = angka(m[3]), exp = angka(m[6]), sex = m[5];
+  if (String(mrzCheck(no)) !== angka(m[2]) || String(mrzCheck(dob)) !== angka(m[4]) || String(mrzCheck(exp)) !== angka(m[7])) return null;
 
   const nowYY = new Date().getFullYear() % 100;
   const fmt = (x, abad) => x.slice(4, 6) + '/' + x.slice(2, 4) + '/' + abad + x.slice(0, 2);
@@ -976,7 +978,7 @@ function bacaMrz2(mrzLine2) {
     noPaspor: no.replace(/</g, ''),
     tglLahir: fmt(dob, +dob.slice(0, 2) > nowYY ? '19' : '20'),
     expired:  fmt(exp, '20'),
-    gender:   l[20] === 'M' ? 'Laki-laki' : l[20] === 'F' ? 'Perempuan' : ''
+    gender:   sex === 'M' ? 'Laki-laki' : sex === 'F' ? 'Perempuan' : ''
   };
 }
 
@@ -1011,7 +1013,7 @@ function tampilkanHasilOcr(data) {
   const pesan = [];
   if (namaBeda) pesan.push('⚠️ Nama di MRZ beda: ' + namaMrz + ' — cek foto paspor');
   if (!namaMrz) pesan.push('⚠️ Urutan nama belum dicek MRZ — cocokkan dengan foto');
-  if (!mrz) pesan.push('⚠️ MRZ gagal diverifikasi — isi tanggal manual dari foto');
+  if (!mrz) pesan.push('⚠️ MRZ gagal diverifikasi — isi tanggal manual dari foto (terbaca: ' + (data.mrz_line2 || 'kosong') + ')');
   document.getElementById('ocr-modal-sub').textContent =
     pesan.join(' · ') || 'MRZ terverifikasi ✓ — periksa sebelum menyimpan';
 
