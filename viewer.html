@@ -965,17 +965,22 @@ function mrzCheck(s) {
 
 function bacaMrz2(mrzLine2) {
   const l = String(mrzLine2 || '').toUpperCase().replace(/«/g, '<<').replace(/\s/g, '');
-  // Dicari berdasarkan pola, bukan posisi: OCR sering kurang/lebih menyalin "<"
-  const m = l.match(/^([A-Z0-9]{5,9})<*([0-9O])[A-Z0-9<]{3}<*([0-9O]{6})<*([0-9O])<*([MF<])<*([0-9O]{6})<*([0-9O])/);
+  // Dicari berdasarkan pola, bukan posisi: OCR sering kurang/lebih menyalin karakter
+  const m = l.match(/[A-Z1]{3}<*([0-9O]{6})<*([0-9O])<*([MF<])<*([0-9O]{6})<*([0-9O])/);
   if (!m) return null;
   const angka = x => x.replace(/O/g, '0');
-  const no = m[1].padEnd(9, '<'), dob = angka(m[3]), exp = angka(m[6]), sex = m[5];
-  if (String(mrzCheck(no)) !== angka(m[2]) || String(mrzCheck(dob)) !== angka(m[4]) || String(mrzCheck(exp)) !== angka(m[7])) return null;
+  const dob = angka(m[1]), exp = angka(m[4]), sex = m[3];
+  if (String(mrzCheck(dob)) !== angka(m[2]) || String(mrzCheck(exp)) !== angka(m[5])) return null;
+
+  // Nomor paspor dicek terpisah, supaya tanggal yang sah tidak ikut dibuang
+  const depan = l.slice(0, m.index);
+  const p = depan.match(/^([A-Z0-9]{5,9})<+([0-9O])<*$/) || depan.match(/^([A-Z0-9]{9})([0-9O])$/);
+  const noSah = p && String(mrzCheck(p[1].padEnd(9, '<'))) === angka(p[2]);
 
   const nowYY = new Date().getFullYear() % 100;
   const fmt = (x, abad) => x.slice(4, 6) + '/' + x.slice(2, 4) + '/' + abad + x.slice(0, 2);
   return {
-    noPaspor: no.replace(/</g, ''),
+    noPaspor: noSah ? p[1] : '',
     tglLahir: fmt(dob, +dob.slice(0, 2) > nowYY ? '19' : '20'),
     expired:  fmt(exp, '20'),
     gender:   sex === 'M' ? 'Laki-laki' : sex === 'F' ? 'Perempuan' : ''
@@ -1002,7 +1007,7 @@ function tampilkanHasilOcr(data) {
   const mrz = bacaMrz2(data.mrz_line2);
 
   document.getElementById('ocr-nama').value        = namaLengkap;
-  document.getElementById('ocr-no-paspor').value   = mrz ? mrz.noPaspor : (data.passport_number || data.no_paspor || '');
+  document.getElementById('ocr-no-paspor').value   = (mrz && mrz.noPaspor) || data.passport_number || data.no_paspor || '';
   // MRZ tidak lolos cek → tanggal dikosongkan, staff isi manual dari foto
   document.getElementById('ocr-tgl-lahir').value   = mrz ? mrz.tglLahir : '';
   document.getElementById('ocr-expired').value     = mrz ? mrz.expired  : '';
@@ -1013,6 +1018,7 @@ function tampilkanHasilOcr(data) {
   const pesan = [];
   if (namaBeda) pesan.push('⚠️ Nama di MRZ beda: ' + namaMrz + ' — cek foto paspor');
   if (!namaMrz) pesan.push('⚠️ Urutan nama belum dicek MRZ — cocokkan dengan foto');
+  if (mrz && !mrz.noPaspor) pesan.push('⚠️ Tanggal terverifikasi, nomor paspor belum — cocokkan dengan foto');
   if (!mrz) pesan.push('⚠️ MRZ gagal diverifikasi — isi tanggal manual dari foto (terbaca: ' + (data.mrz_line2 || 'kosong') + ')');
   document.getElementById('ocr-modal-sub').textContent =
     pesan.join(' · ') || 'MRZ terverifikasi ✓ — periksa sebelum menyimpan';
