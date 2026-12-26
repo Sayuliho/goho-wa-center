@@ -812,6 +812,8 @@ canvasWrap.addEventListener('touchend', () => {
 
 // ===== KEYBOARD SHORTCUTS =====
 window.addEventListener('keydown', (e) => {
+  // Shortcut gambar tidak aktif saat mengetik di form atau menekan Ctrl/Alt/Cmd
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   switch(e.key) {
     case '+': case '=': zoom(0.25); break;
     case '-': zoom(-0.25); break;
@@ -928,10 +930,22 @@ function _resetOcrDrag() {
 // Paspor Indonesia: urutan nama ditentukan dari MRZ (given dulu, baru surname).
 // Hanya dipakai kalau kata-katanya sama dengan hasil OCR, jadi yang berubah cuma urutan.
 function namaDariMrzIdn(mrzLine1) {
-  const m = String(mrzLine1 || '').toUpperCase().replace(/\s/g, '').match(/^P[A-Z<](?:IDN|IDO)(.+)$/);
+  const m = String(mrzLine1 || '').toUpperCase().replace(/\s/g, '').replace(/«/g, '<<').match(/^P[A-Z<]?(?:IDN|IDO)(.+)$/);
   if (!m) return '';
-  const [surname, given = ''] = m[1].split('<<');
-  return (given + ' ' + surname).replace(/</g, ' ').replace(/\s+/g, ' ').trim();
+  const isi = m[1].replace(/^<+|<+$/g, '');
+  const kata = s => s.split('<').filter(Boolean);
+  const pisah = isi.indexOf('<<');
+  let surname, given;
+  if (pisah >= 0) {
+    surname = kata(isi.slice(0, pisah));
+    given   = kata(isi.slice(pisah));
+  } else {
+    // OCR sering menyalin "<<" jadi "<": kata pertama tetap surname
+    const semua = kata(isi);
+    surname = semua.slice(0, 1);
+    given   = semua.slice(1);
+  }
+  return given.concat(surname).join(' ');
 }
 
 function kataSama(a, b) {
@@ -996,6 +1010,7 @@ function tampilkanHasilOcr(data) {
   // Sub info
   const pesan = [];
   if (namaBeda) pesan.push('⚠️ Nama di MRZ beda: ' + namaMrz + ' — cek foto paspor');
+  if (!namaMrz) pesan.push('⚠️ Urutan nama belum dicek MRZ — cocokkan dengan foto');
   if (!mrz) pesan.push('⚠️ MRZ gagal diverifikasi — isi tanggal manual dari foto');
   document.getElementById('ocr-modal-sub').textContent =
     pesan.join(' · ') || 'MRZ terverifikasi ✓ — periksa sebelum menyimpan';
